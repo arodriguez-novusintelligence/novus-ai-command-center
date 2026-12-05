@@ -18,6 +18,7 @@ app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 logger = logging.getLogger("uvicorn.error")
 lock=threading.Lock(); sessions={}; total=0
 PASSWORD = os.getenv('DEMO_ACCESS_PASSWORD', '')
+PUBLIC_ACCESS = os.getenv('DEMO_PUBLIC_ACCESS', '').strip().lower() == 'true'
 PROVIDER = os.getenv('AI_PROVIDER', 'openai').strip().lower()
 if PROVIDER not in ('openai', 'anthropic'):
     raise RuntimeError('AI_PROVIDER debe ser openai o anthropic')
@@ -31,7 +32,7 @@ MODEL = (
 )
 LIMIT = int(os.getenv('MAX_TOTAL_MODEL_CALLS', '200'))
 TTL = int(os.getenv('SESSION_TTL_HOURS', '24')) * 3600
-if not PASSWORD:
+if not PUBLIC_ACCESS and not PASSWORD:
     raise RuntimeError('Configure DEMO_ACCESS_PASSWORD')
 client_class = anthropic.Anthropic if USE_CLAUDE else openai.OpenAI
 workspace_id = os.getenv('ANTHROPIC_WORKSPACE_ID', '').strip()
@@ -42,14 +43,15 @@ model_client = client_class(api_key=KEY, timeout=15, max_retries=0, **client_opt
 @app.middleware('http')
 async def auth(request:Request, call_next):
  if request.url.path=='/health': return await call_next(request)
- try:
-  scheme, _, encoded = request.headers.get('authorization', '').partition(' ')
-  raw = base64.b64decode(encoded, validate=True)
-  _, delimiter, supplied = raw.partition(b':')
-  valid = scheme.lower() == 'basic' and delimiter and hmac.compare_digest(supplied, PASSWORD.encode())
- except ValueError:
-  valid = False
- if not valid: return HTMLResponse('Acceso privado NOVUS',401,headers={'WWW-Authenticate':'Basic realm="NOVUS", charset="UTF-8"'})
+ if not PUBLIC_ACCESS:
+  try:
+   scheme, _, encoded = request.headers.get('authorization', '').partition(' ')
+   raw = base64.b64decode(encoded, validate=True)
+   _, delimiter, supplied = raw.partition(b':')
+   valid = scheme.lower() == 'basic' and delimiter and hmac.compare_digest(supplied, PASSWORD.encode())
+  except ValueError:
+   valid = False
+  if not valid: return HTMLResponse('Acceso privado NOVUS',401,headers={'WWW-Authenticate':'Basic realm="NOVUS", charset="UTF-8"'})
  response=await call_next(request); response.headers['Cache-Control']='no-store'; response.headers['X-Content-Type-Options']='nosniff'; response.headers['Referrer-Policy']='no-referrer'; return response
 @app.get('/health')
 def health(): return {'ok':True}
