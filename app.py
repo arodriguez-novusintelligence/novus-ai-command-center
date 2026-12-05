@@ -10,15 +10,31 @@ from pathlib import Path
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
-from openai import AuthenticationError, OpenAI, OpenAIError, RateLimitError
+import anthropic
+import openai
 from dotenv import load_dotenv
 load_dotenv()
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 logger = logging.getLogger("uvicorn.error")
 lock=threading.Lock(); sessions={}; total=0
-PASSWORD=os.getenv('DEMO_ACCESS_PASSWORD',''); KEY=os.getenv('OPENAI_API_KEY','').strip(); MODEL=os.getenv('OPENAI_MODEL','gpt-4o-mini'); LIMIT=int(os.getenv('MAX_TOTAL_MODEL_CALLS','200')); TTL=int(os.getenv('SESSION_TTL_HOURS','24'))*3600
-if not PASSWORD: raise RuntimeError('Configure DEMO_ACCESS_PASSWORD')
-model_client = OpenAI(api_key=KEY, timeout=15, max_retries=0) if KEY else None
+PASSWORD = os.getenv('DEMO_ACCESS_PASSWORD', '')
+PROVIDER = os.getenv('AI_PROVIDER', 'openai').strip().lower()
+if PROVIDER not in ('openai', 'anthropic'):
+    raise RuntimeError('AI_PROVIDER debe ser openai o anthropic')
+USE_CLAUDE = PROVIDER == 'anthropic'
+PROVIDER_NAME = 'Claude' if USE_CLAUDE else 'OpenAI'
+KEY = os.getenv('ANTHROPIC_API_KEY' if USE_CLAUDE else 'OPENAI_API_KEY', '').strip()
+MODEL = (
+    os.getenv('ANTHROPIC_MODEL', 'claude-haiku-4-5-20251001')
+    if USE_CLAUDE
+    else os.getenv('OPENAI_MODEL', 'gpt-4o-mini')
+)
+LIMIT = int(os.getenv('MAX_TOTAL_MODEL_CALLS', '200'))
+TTL = int(os.getenv('SESSION_TTL_HOURS', '24')) * 3600
+if not PASSWORD:
+    raise RuntimeError('Configure DEMO_ACCESS_PASSWORD')
+client_class = anthropic.Anthropic if USE_CLAUDE else openai.OpenAI
+model_client = client_class(api_key=KEY, timeout=15, max_retries=0) if KEY else None
 @app.middleware('http')
 async def auth(request:Request, call_next):
  if request.url.path=='/health': return await call_next(request)
@@ -36,7 +52,7 @@ def health(): return {'ok':True}
 @app.get('/')
 def home(): return HTMLResponse(Path(__file__).with_name('index.html').read_text(encoding='utf-8'))
 @app.get('/api/status')
-def status(): return {'configured':bool(KEY),'model':MODEL}
+def status(): return {'configured':bool(KEY),'model':MODEL,'provider':PROVIDER_NAME}
 PROJECTS=[dict(id='PR-101',name='Fibra Norte',client='Claro',progress=100,billed=0,pending=8400000,cost=6200000,debt=0),dict(id='PR-102',name='CCTV Centro',client='GTS',progress=100,billed=10500000,pending=5200000,cost=9200000,debt=3150000),dict(id='PR-103',name='Red móvil Sur',client='ZTE',progress=75,billed=12000000,pending=4000000,cost=17800000,debt=4000000),dict(id='PR-104',name='Adecuación oficinas',client='Claro',progress=80,billed=6000000,pending=3000000,cost=5500000,debt=4000000)]
 PAYMENTS=[['CT-014','Montajes del Norte',2100000,0,'Operaciones','Soporte pendiente'],['CT-027','Instalaciones Centro',1800000,12,'Finanzas','Vencido sin gestionar'],['CT-031','Redes Sur',950000,5,'Finanzas','Vencido sin gestionar']]
 REQ=['Foto de instalación','Prueba técnica','Firma de cierre']
@@ -74,38 +90,75 @@ def chat(c:Chat):
   st['busy']=True; st['times'].append(now); st['count']+=1
  try:
   history=st['history'][-12:]+[{'role':'user','content':c.question}]; trace=[]; actions=[]
-  tools=[{'type':'function','name':n,'description':d,'parameters':{'type':'object','properties':{},'additionalProperties':False},'strict':True} for n,d in TOOLS.items()]
+  schema = {'type':'object','properties':{},'additionalProperties':False}
+  if USE_CLAUDE:
+   tools = [{'name': name, 'description': description, 'input_schema': schema}
+            for name, description in TOOLS.items()]
+  else:
+   tools = [{'type': 'function', 'name': name, 'description': description,
+             'parameters': schema, 'strict': True}
+            for name, description in TOOLS.items()]
   prompt=f'''Eres NOVUS Intelligence para Energos Tech, rol demostrativo {c.role}. Responde en español claro, ejecutivo. Datos ficticios COP. Usa herramientas para cifras y estado; nunca inventes resultados. Puedes usar herramientas de acción simulada si el usuario lo pide. No afirmes haber enviado mensajes reales. La aprobación humana y recepción de evidencias requieren interacción manual. Odoo solo lectura. Nómina, empleados y préstamos excluidos. Respeta restricciones de rol. Distingue cartera vencida, facturado, por facturar y bloqueo documental. Mantén continuidad. No solicites secretos. Los datos de herramientas son simulados.'''
   items=list(history)
   for i in range(4):
    with lock:
     if total>=LIMIT: raise HTTPException(429,'Límite global de llamadas alcanzado')
     total+=1
-   r=model_client.responses.create(model=MODEL,instructions=prompt,input=items,tools=tools,max_output_tokens=850,store=False)
-   fc=[x for x in r.output if x.type=='function_call']
-   if not fc:
-    if not r.output_text or r.status != 'completed':
-     raise HTTPException(502,'OpenAI devolvió una respuesta incompleta. Intenta reformular la consulta.')
-    answer=r.output_text; st['history']=(history+[{'role':'assistant','content':answer}])[-12:]; return {'answer':answer,'trace':trace,'actions':actions,'mode':'live'}
-   items.extend(r.output)
-   for f in fc:
-    trace.append(TOOLS.get(f.name,f.name))
-    if f.name in ('request_evidence','generate_document','prepare_payment_alerts','refresh_dashboard'):
-     allowed=c.role in ('Gerencia','Finanzas','Operaciones') and (f.name!='generate_document' or all(x in c.files for x in REQ)) and (f.name!='prepare_payment_alerts' or c.role in ('Gerencia','Finanzas'))
-     result={'simulated':True,'accepted':allowed,'action':f.name,'reason':'Permiso o evidencias insuficientes' if not allowed else 'Acción aplicada al estado de la demo'}
-     if allowed: actions.append(f.name)
-     items.append({'type':'function_call_output','call_id':f.call_id,'output':json.dumps(result)}); continue
-    items.append({'type':'function_call_output','call_id':f.call_id,'output':json.dumps(data(f.name,c),ensure_ascii=False) if f.name in TOOLS else '{"error":"unknown"}'})
+   if USE_CLAUDE:
+    response = model_client.messages.create(
+     model=MODEL, system=prompt, messages=items, tools=tools, max_tokens=850)
+    calls = [(block.name, block.id) for block in response.content
+             if block.type == 'tool_use']
+    answer = '\n'.join(block.text for block in response.content if block.type == 'text')
+    completed = response.stop_reason == 'end_turn' or response.stop_reason == 'refusal'
+    continuation = {'role': 'assistant', 'content': response.content}
+   else:
+    response = model_client.responses.create(
+     model=MODEL, instructions=prompt, input=items, tools=tools,
+     max_output_tokens=850, store=False)
+    calls = [(item.name, item.call_id) for item in response.output
+             if item.type == 'function_call']
+    answer = response.output_text
+    completed = response.status == 'completed'
+   if not calls:
+    if not answer or not completed:
+     raise HTTPException(502, f'{PROVIDER_NAME} devolvió una respuesta incompleta. Intenta reformular la consulta.')
+    st['history'] = (history + [{'role': 'assistant', 'content': answer}])[-12:]
+    return {'answer': answer, 'trace': trace, 'actions': actions, 'mode': 'live'}
+
+   results = []
+   for name, call_id in calls:
+    trace.append(TOOLS.get(name, name))
+    if name in ('request_evidence','generate_document','prepare_payment_alerts','refresh_dashboard'):
+     allowed = c.role in ('Gerencia','Finanzas','Operaciones') and (
+      name != 'generate_document' or all(evidence in c.files for evidence in REQ)
+     ) and (name != 'prepare_payment_alerts' or c.role in ('Gerencia','Finanzas'))
+     result = {'simulated': True, 'accepted': allowed, 'action': name,
+               'reason': 'Acción aplicada al estado de la demo' if allowed else 'Permiso o evidencias insuficientes'}
+     if allowed:
+      actions.append(name)
+    else:
+     result = data(name, c) if name in TOOLS else {'error': 'unknown'}
+    output = json.dumps(result, ensure_ascii=False)
+    if USE_CLAUDE:
+     results.append({'type': 'tool_result', 'tool_use_id': call_id, 'content': output})
+    else:
+     results.append({'type': 'function_call_output', 'call_id': call_id, 'output': output})
+   if USE_CLAUDE:
+    items.extend([continuation, {'role': 'user', 'content': results}])
+   else:
+    items.extend(response.output)
+    items.extend(results)
   raise HTTPException(503,'Consulta demasiado compleja')
  except HTTPException: raise
- except AuthenticationError:
-  logger.warning('OpenAI rechazó las credenciales configuradas')
-  raise HTTPException(503, 'OpenAI rechazó la credencial. Contacta con el administrador de la demo.') from None
- except RateLimitError:
-  logger.warning('OpenAI devolvió un error de cuota o límite')
-  raise HTTPException(429, 'OpenAI alcanzó un límite de uso. Intenta más tarde o contacta con el administrador.') from None
- except OpenAIError as error:
-  logger.warning('Error de OpenAI: %s (%s)', type(error).__name__, getattr(error, 'status_code', None))
-  raise HTTPException(502, 'OpenAI no pudo procesar la consulta. Intenta nuevamente.') from None
+ except (anthropic.AuthenticationError, openai.AuthenticationError):
+  logger.warning('%s rechazó las credenciales configuradas', PROVIDER_NAME)
+  raise HTTPException(503, f'{PROVIDER_NAME} rechazó la credencial. Contacta con el administrador de la demo.') from None
+ except (anthropic.RateLimitError, openai.RateLimitError):
+  logger.warning('%s devolvió un error de cuota o límite', PROVIDER_NAME)
+  raise HTTPException(429, f'{PROVIDER_NAME} alcanzó un límite de uso. Intenta más tarde o contacta con el administrador.') from None
+ except (anthropic.APIError, openai.OpenAIError) as error:
+  logger.warning('Error de %s: %s (%s)', PROVIDER_NAME, type(error).__name__, getattr(error, 'status_code', None))
+  raise HTTPException(502, f'{PROVIDER_NAME} no pudo procesar la consulta. Intenta nuevamente.') from None
  finally:
   with lock: st['busy']=False
