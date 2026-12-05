@@ -34,7 +34,11 @@ TTL = int(os.getenv('SESSION_TTL_HOURS', '24')) * 3600
 if not PASSWORD:
     raise RuntimeError('Configure DEMO_ACCESS_PASSWORD')
 client_class = anthropic.Anthropic if USE_CLAUDE else openai.OpenAI
-model_client = client_class(api_key=KEY, timeout=15, max_retries=0) if KEY else None
+workspace_id = os.getenv('ANTHROPIC_WORKSPACE_ID', '').strip()
+client_options = {}
+if USE_CLAUDE and workspace_id:
+    client_options['default_headers'] = {'anthropic-workspace-id': workspace_id}
+model_client = client_class(api_key=KEY, timeout=15, max_retries=0, **client_options) if KEY else None
 @app.middleware('http')
 async def auth(request:Request, call_next):
  if request.url.path=='/health': return await call_next(request)

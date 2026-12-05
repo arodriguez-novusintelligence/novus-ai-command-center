@@ -10,7 +10,7 @@ Demo Energos Tech. Datos ficticios; no conecta sistemas empresariales reales.
 
 ## Proveedor de IA
 
-- Claude: configura `AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` y, opcionalmente, `ANTHROPIC_MODEL`. El modelo predeterminado es Claude Haiku 4.5.
+- Claude: configura `AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` y, opcionalmente, `ANTHROPIC_MODEL`. El modelo predeterminado es Claude Haiku 4.5. Si la clave está limitada a la organización, configura también `ANTHROPIC_WORKSPACE_ID` con el ID del espacio de trabajo.
 - OpenAI: configura `AI_PROVIDER=openai`, `OPENAI_API_KEY` y, opcionalmente, `OPENAI_MODEL`. El modelo predeterminado es `gpt-4o-mini`.
 
 ## Local
