@@ -1,0 +1,65 @@
+:root {
+  color-scheme: light;
+  font: 15px/1.53 system-ui, sans-serif;
+  --navy:#101d32; --ink:#17263d; --sub:#475970; --blue:#2459d3; --line:#dce5ef;
+  --background:#f4f6fa; --teal:#086956; --amber:#87520c;
+}
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--background) }
+.sidebar { position:fixed; inset:0 auto 0 0; width:249px; overflow:auto; background:var(--navy); color:#d5e0ee; padding:24px 16px }
+.brand { display:block; font-size:26px; font-weight:850; letter-spacing:.12em; color:white; text-decoration:none }
+.brand span { color:#52e0cc }
+.brand small { display:block; font-size:10px; letter-spacing:.14em; color:#b8cce4 }
+.tenant { margin:28px 0 5px; font-size:11px; font-weight:700; letter-spacing:.15em }
+.sidebar nav { display:grid; gap:4px; margin-bottom:16px }
+.sidebar nav a,.classic { display:block; padding:7px 9px; color:inherit; text-decoration:none; border-radius:8px }
+.sidebar nav a:hover,.sidebar nav a[aria-current] { color:white; background:#263c59 }
+#module-nav { border-top:1px solid #354763; padding-top:12px }
+#module-nav:empty { display:none }
+.classic { font-size:13px; color:#9ec7f5 }
+main { margin-left:249px; max-width:1770px; padding:20px 34px 40px }
+.topbar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center; margin-bottom:22px; color:var(--sub) }
+.topbar strong,.badge { padding:3px 9px; font-size:12px; border-radius:14px; color:var(--teal); background:#e2f5ee; font-weight:700 }
+h1,h2,h3,p { margin:0 0 10px }
+h1 { font-size:clamp(28px,4vw,47px); letter-spacing:-.04em; line-height:1.08 }
+h2 { font-size:21px; line-height:1.22 }
+h3 { font-size:16px }
+.lead { color:var(--sub); margin-bottom:20px; max-width:68ch }
+.hero { background:linear-gradient(115deg,#11233f,#234d80); color:white; padding:32px; border-radius:18px; margin-bottom:18px }
+.hero p { color:#d7e5f7; margin:9px 0 0 }
+.card { min-width:0; background:#fff; border:1px solid var(--line); padding:19px; border-radius:14px; margin-bottom:14px }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(182px,1fr)); gap:12px }
+.split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+.metric { border-top:3px solid #3c72e5 }
+.metric b { display:block; font-size:clamp(17px,2.4vw,25px); letter-spacing:-.025em; overflow-wrap:anywhere }
+.muted, small { color:var(--sub) }
+.actions,.filters { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:12px 0 }
+button,input,select,textarea,.button { padding:8px 11px; font:inherit; border:1px solid #bacadd; border-radius:8px; color:var(--ink); background:white; max-width:100% }
+button,.button { cursor:pointer; font-weight:650; text-decoration:none; display:inline-block }
+button:hover,.button:hover { background:#e9f1ff }
+.primary,.primary:hover { background:var(--blue); color:white; border-color:var(--blue) }
+button:disabled { opacity:.45;cursor:default }
+label { display:grid; gap:4px; font-size:13px; font-weight:650 }
+input[type=checkbox] { width:18px;height:18px }
+label.check { display:flex; align-items:center }
+.scroll { overflow:auto }
+table { width:100%; border-collapse:collapse; text-align:left }
+td,th { padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top }
+th { color:var(--sub); font-size:12px }
+.notice { padding:10px 12px; background:#fff3dd; color:#784709; border-radius:8px; margin:10px 0 }
+.ok { color:var(--teal) }
+.warning { color:var(--amber) }
+.chat { padding:12px; background:#e6f0eb; border-radius:12px; max-height:330px; overflow:auto }
+.chat p { border-radius:8px; padding:9px; background:white }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; background:#edf2f8; border-radius:8px; max-height:340px; overflow:auto }
+progress { width:100%; height:12px; accent-color:var(--blue) }
+details { margin:10px 0 }
+summary { cursor:pointer; font-weight:650 }
+img { max-width:100%; height:auto }
+:focus-visible { outline:3px solid #008b70; outline-offset:3px }
+@media(max-width:850px) {
+  .sidebar { position:static; width:auto }
+  .sidebar nav { display:flex; overflow:auto; white-space:nowrap; margin:6px 0 }
+  main { margin:0; padding:16px }
+}
+@media(max-width:570px) { .split { grid-template-columns:1fr } .hero { padding:21px } }

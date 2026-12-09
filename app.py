@@ -13,8 +13,10 @@ from pydantic import BaseModel, Field
 import anthropic
 import openai
 from dotenv import load_dotenv
+from energos.routes import router as energos_router
 load_dotenv()
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+app.include_router(energos_router)
 logger = logging.getLogger("uvicorn.error")
 lock=threading.Lock(); sessions={}; total=0
 PASSWORD = os.getenv('DEMO_ACCESS_PASSWORD', '')
@@ -55,7 +57,7 @@ async def auth(request:Request, call_next):
  response=await call_next(request); response.headers['Cache-Control']='no-store'; response.headers['X-Content-Type-Options']='nosniff'; response.headers['Referrer-Policy']='no-referrer'; return response
 @app.get('/health')
 def health(): return {'ok':True}
-@app.get('/')
+@app.get('/demo-clasica')
 def home(): return HTMLResponse(Path(__file__).with_name('index.html').read_text(encoding='utf-8'))
 @app.get('/api/status')
 def status(): return {'configured':bool(KEY),'model':MODEL,'provider':PROVIDER_NAME}
